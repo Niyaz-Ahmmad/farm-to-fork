@@ -5,15 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#16382b">
     <title>Farm-to-Fork | Autonomous Hydroponics IoE Dashboard</title>
-    <!-- Chart.js for Real-Time Telemetry Plotting -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <!-- Fonts: Inter (interface) & JetBrains Mono (payload and logs only) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-
     <style>
         /* ==========================================
            DESIGN TOKENS (taken from the project deck)
@@ -233,7 +224,7 @@
         /* ==========================================
            KPI CARDS (left rule colour = sensor type, as in the deck)
            ========================================== */
-        .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+        .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
         .kpi {
             --accent: var(--green);
             position: relative; overflow: hidden;
@@ -413,6 +404,10 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation: none !important; transition: none !important; }
         }
+            .row { flex-wrap: wrap; }
+        .row-actions { display: flex; align-items: center; gap: 10px; }
+        .btn[disabled] { opacity: .5; cursor: not-allowed; }
+        #telemetryChart { display: block; width: 100%; height: 100%; }
     </style>
 </head>
 <body>
@@ -470,25 +465,13 @@
 
             <!-- Controls & MQTT status -->
             <div class="controls">
-                <div id="mqttBadge" class="mqtt">
-                    <span class="pulse animate-pulse-ring">
-                        <span></span>
-                    </span>
+                <div id="linkBadge" class="mqtt">
+                    <span id="linkPulse" class="pulse animate-pulse-ring"><span id="linkDot"></span></span>
                     <div>
-                        <div class="mqtt-title">MQTT Connected</div>
-                        <div class="mqtt-sub">ws://broker.local:9001 • 5s</div>
+                        <div id="linkTitle" class="mqtt-title">Connecting...</div>
+                        <div id="linkSub" class="mqtt-sub">-</div>
                     </div>
                 </div>
-
-                <button id="simToggleBtn" onclick="toggleSimulation()" class="btn btn-primary">
-                    <i id="simIcon" data-lucide="pause" style="width:16px;height:16px"></i>
-                    <span id="simText">Live Telemetry: ON</span>
-                </button>
-
-                <button id="failsafeBtn" onclick="toggleFailsafeTest()" class="btn btn-danger">
-                    <i data-lucide="shield-alert" style="width:16px;height:16px"></i>
-                    <span id="failsafeBtnText">Trigger Low-Water Failsafe</span>
-                </button>
             </div>
         </div>
     </header>
@@ -498,22 +481,12 @@
         <!-- Critical alert banner (visible only while the low-water failsafe is active) -->
         <div id="failsafeBanner" class="hidden banner" role="alert">
             <div class="banner-body">
-                <div class="icon-chip">
-                    <i data-lucide="octagon-alert"></i>
-                </div>
+                <div class="icon-chip"><i data-lucide="octagon-alert"></i></div>
                 <div>
-                    <h2>
-                        Hardware interrupt triggered (GPIO 18)
-                        <span class="latency">Latency: 42 ms (&lt;80ms)</span>
-                    </h2>
-                    <p>
-                        Magnetic reed float switch detected critically low reservoir level (&lt;5L safe threshold). Optocoupled relays immediately disconnected 12V Circulation &amp; Dosing pumps to prevent dry-run burnout.
-                    </p>
+                    <h2>Low reservoir level, pumps disabled <span class="latency">Float switch GPIO 18</span></h2>
+                    <p>The ESP32 cut both relays locally. Refill the reservoir; pumps stay off until you start one again.</p>
                 </div>
             </div>
-            <button onclick="toggleFailsafeTest()" class="btn btn-solid-red">
-                Restore Water &amp; Reset
-            </button>
         </div>
 
         <!-- 2) FOUR REAL-TIME KPI CARDS -->
@@ -533,7 +506,7 @@
 
                 <div class="kpi-body">
                     <div class="reading-row">
-                        <span id="tdsValue" class="reading">642</span>
+                        <span id="tdsValue" class="reading">--</span>
                         <span class="unit">ppm</span>
                     </div>
                     <span id="tdsBadge" class="badge ok">
@@ -543,45 +516,8 @@
                 </div>
 
                 <div class="kpi-foot">
-                    <span>Dosing trigger: &lt;600 ppm</span>
-                    <span>Band: ±45 ppm</span>
-                </div>
-            </article>
-
-            <!-- KPI 2: pH Level -->
-            <article class="panel kpi kpi-ph">
-                <div class="kpi-head">
-                    <div>
-                        <p class="kpi-source">pH-4502C, GPIO 35</p>
-                        <h3>Solution pH Level</h3>
-                    </div>
-                    <div class="icon-chip info">
-                        <i data-lucide="droplets"></i>
-                    </div>
-                </div>
-
-                <div class="kpi-body">
-                    <div class="reading-row">
-                        <span id="phValue" class="reading">6.10</span>
-                        <span class="unit">pH</span>
-                    </div>
-                    <span id="phBadge" class="badge info">
-                        <span class="dot"></span>
-                        Ideal Range (5.5–6.5)
-                    </span>
-                </div>
-
-                <!-- Visual pH scale bar -->
-                <div class="kpi-foot" style="display:block">
-                    <div class="ph-scale-labels">
-                        <span>4.0 Acid</span>
-                        <span class="ideal">5.5 - 6.5 Ideal</span>
-                        <span>8.0 Alk</span>
-                    </div>
-                    <div class="ph-track">
-                        <div class="ph-ideal"></div>
-                        <div id="phMarker" class="ph-marker" style="left: 52.5%;"></div>
-                    </div>
+                    <span>Target: 650 ppm</span>
+                    <span>Temp-compensated</span>
                 </div>
             </article>
 
@@ -599,11 +535,11 @@
 
                 <div class="kpi-body">
                     <div class="reading-row">
-                        <span id="tempValue" class="reading">24.8</span>
+                        <span id="tempValue" class="reading">--</span>
                         <span class="unit">°C</span>
                     </div>
                     <span class="badge warn">
-                        T<sub>comp</sub> = <span id="tCompValue" style="font-weight:700;font-variant-numeric:tabular-nums">0.9960</span>
+                        T<sub>comp</sub> = <span id="tCompValue" style="font-weight:700;font-variant-numeric:tabular-nums">--</span>
                     </span>
                 </div>
 
@@ -654,12 +590,11 @@
                             <i data-lucide="activity" style="width:20px;height:20px"></i>
                             Closed-Loop Telemetry Trends
                         </h2>
-                        <p class="panel-note">Live 5-second MQTT stream, target 650 ppm (600 ppm dosing floor)</p>
+                        <p class="panel-note">Live telemetry from the ESP32 (updates every 5 s)</p>
                     </div>
                     <div class="legend">
                         <span><i style="background:#26734d"></i> TDS (ppm)</span>
                         <span><i style="background:#db8b3e"></i> Temp (°C)</span>
-                        <span><i style="background:#3e7aa0"></i> pH</span>
                     </div>
                 </div>
 
@@ -668,7 +603,7 @@
                 </div>
 
                 <div class="chart-foot">
-                    <span>NFT channel circulation: continuous</span>
+                    <span>TDS GPIO 34 &bull; DS18B20 GPIO 4</span>
                     <span>Last packet: <strong id="lastPacketTime">Just now</strong></span>
                 </div>
             </div>
@@ -681,73 +616,41 @@
                             <i data-lucide="cpu" style="width:20px;height:20px"></i>
                             Actuator &amp; Edge Control Logic
                         </h2>
-                        <span class="badge neutral">Optocoupled Relay</span>
+                        <span class="badge neutral">Relay GPIO 16 / 17</span>
                     </div>
-                    <p class="panel-note">Local ESP32 autonomous state machine and hysteresis protection</p>
+                    <p class="panel-note">Only one pump runs at a time, 3 s gap when switching</p>
                 </div>
 
                 <div class="rows">
-                    <!-- 12V circulation pump -->
                     <div class="row">
                         <div class="row-main">
-                            <div id="circIconBg" class="icon-chip ok">
-                                <i data-lucide="refresh-cw" id="circSpinIcon" class="animate-spin" style="animation-duration: 4s;"></i>
-                            </div>
-                            <div>
-                                <div class="row-title">12V NFT Circulation Pump</div>
-                                <div class="row-sub">Relay CH1, thin film flow</div>
-                            </div>
+                            <div id="circIconBg" class="icon-chip neutral"><i data-lucide="refresh-cw"></i></div>
+                            <div><div class="row-title">12V Circulation Pump</div><div class="row-sub">Relay GPIO 16 &bull; submersible</div></div>
                         </div>
-                        <span id="circStateBadge" class="state ok">ON</span>
+                        <div class="row-actions">
+                            <span id="circStateBadge" class="state neutral">OFF</span>
+                            <button id="circBtn" class="btn btn-primary" onclick="toggle('circ')">Start</button>
+                        </div>
                     </div>
-
-                    <!-- 12V peristaltic dosing pump -->
                     <div class="row">
                         <div class="row-main">
-                            <div id="doseIconBg" class="icon-chip info">
-                                <i data-lucide="pipette"></i>
-                            </div>
-                            <div>
-                                <div class="row-title">12V Nutrient Dosing Pump</div>
-                                <div class="row-sub">Relay CH2, 2s pulse (~4 mL)</div>
-                            </div>
+                            <div id="doseIconBg" class="icon-chip neutral"><i data-lucide="pipette"></i></div>
+                            <div><div class="row-title">12V Nutrient Dosing Pump</div><div class="row-sub">Relay GPIO 17 &bull; peristaltic, safety auto-stop</div></div>
                         </div>
-                        <span id="doseStateBadge" class="state neutral">IDLE</span>
-                    </div>
-
-                    <!-- Hysteresis lockout (300s countdown) -->
-                    <div class="row row-block">
-                        <div class="row-top">
-                            <div>
-                                <i data-lucide="timer"></i>
-                                <span class="row-title">Hysteresis Mixing Lockout</span>
-                            </div>
-                            <span id="lockoutTimerText" class="lockout-text t-ok">READY (0s / 300s)</span>
-                        </div>
-                        <p class="row-sub">
-                            Prevents nutrient overshoot by locking dosing for 300s after each 4 mL injection while solution mixes.
-                        </p>
-                        <div class="progress">
-                            <div id="lockoutProgressBar" style="width: 0%;"></div>
+                        <div class="row-actions">
+                            <span id="doseStateBadge" class="state neutral">OFF</span>
+                            <button id="doseBtn" class="btn btn-primary" onclick="toggle('dose')">Start</button>
                         </div>
                     </div>
-
-                    <!-- Dry-run failsafe status -->
                     <div class="row">
                         <div class="row-main">
-                            <div id="failsafeIconBg" class="icon-chip ok">
-                                <i data-lucide="shield-check"></i>
-                            </div>
-                            <div>
-                                <div class="row-title">Edge Dry-Run Failsafe</div>
-                                <div class="row-sub">Local ISR, cloud-independent</div>
-                            </div>
+                            <div id="failsafeIconBg" class="icon-chip ok"><i data-lucide="shield-check"></i></div>
+                            <div><div class="row-title">Dry-Run Failsafe</div><div class="row-sub">Float interrupt on the ESP32</div></div>
                         </div>
                         <span id="failsafeStatusBadge" class="state ok">PROTECTED</span>
                     </div>
                 </div>
             </div>
-
         </section>
 
         <!-- 5) JSON MQTT INSPECTOR + DEMO CONTROLS -->
@@ -759,21 +662,11 @@
                         Live JSON MQTT Telemetry Inspector
                     </h2>
                     <p class="panel-note">
-                        Topic: <code>farm2fork/rack01/telemetry</code> • Published every 5 seconds by ESP32
+                        Topic: <code id="topicLabel"></code> • Published every 5 seconds by ESP32
                     </p>
                 </div>
 
                 <div class="actions">
-                    <button onclick="simulateNutrientDepletion()" class="btn btn-ghost" title="Drops TDS below 600 ppm to trigger automatic closed-loop dosing">
-                        <i data-lucide="trending-down" style="width:16px;height:16px;color:var(--orange)"></i>
-                        Drop TDS &lt;600 ppm
-                    </button>
-
-                    <button id="forceDoseBtn" onclick="triggerDosingPulse(true)" class="btn btn-primary">
-                        <i data-lucide="zap" style="width:16px;height:16px"></i>
-                        Force 2s Dosing Pulse
-                    </button>
-
                     <button onclick="copyJsonPayload()" class="btn btn-ghost">
                         <i data-lucide="copy" style="width:16px;height:16px"></i>
                         Copy JSON
@@ -794,7 +687,7 @@
                 <!-- Edge controller event log -->
                 <div class="code-box">
                     <div class="code-head">
-                        <span>ESP32 edge serial / MQTT event log</span>
+                        <span>Event log</span>
                         <button onclick="clearLogs()">Clear</button>
                     </div>
                     <div id="eventLogList">
@@ -814,484 +707,184 @@
     </footer>
 
     <script>
-        // Initialize Lucide Icons
-        lucide.createIcons();
+        const CFG = { topic: 'f2f-x7k2q9/rack01', broker: 'wss://broker.hivemq.com:8884/mqtt' }; // topic must match TOPIC_BASE in the sketch
+        const LOCAL = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) || location.search.includes('local');
+        const $ = id => document.getElementById(id);
+        const icons = () => window.lucide && lucide.createIcons();
+        const loadScript = src => new Promise(res => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = res; document.head.appendChild(s); });
+        const S = { tds: null, temp: null, float_ok: 1, pump: 'none', next: 'none', online: false, raw: null };
+        const hist = { t: [], tds: [], temp: [] };
+        let client = null, lastHist = 0;
+        const label = p => p === 'circ' ? 'Circulation pump' : 'Dosing pump';
 
-        // ==========================================
-        // 1. SYSTEM STATE (Matches Hardware Specs)
-        // ==========================================
-        const state = {
-            tds: 642,               // Target: 650 ppm, Dosing Trigger: < 600 ppm
-            ph: 6.10,               // Ideal range: 5.5 - 6.5
-            temp: 24.8,             // DS18B20 Water Temperature (°C)
-            pump_circ: 1,           // 12V Circulation Pump (1 = ON, 0 = OFF)
-            pump_dose: 0,           // 12V Dosing Pump (1 = DOSING 2s, 0 = IDLE)
-            float_ok: 1,            // Magnetic Reed Float Switch (1 = NORMAL, 0 = LOW WATER)
-            lockout_sec: 0,         // Hysteresis Lockout remaining seconds (0 to 300)
-            isSimulating: true,     // 5-second telemetry loop active
-            pendingNutrientBoost: 0 // Simulates gradual mixing of injected 4mL nutrient
-        };
-
-        const MAX_LOCKOUT_SEC = 300;
-        const TDS_TARGET = 650;
-        const TDS_THRESHOLD = 600;
-
-        // ==========================================
-        // 2. CHART.JS REAL-TIME TELEMETRY SETUP
-        // ==========================================
-        const ctx = document.getElementById('telemetryChart').getContext('2d');
-        
-        // Seed initial 10 historical timestamps (5s intervals)
-        const initialLabels = [];
-        const initialTds = [635, 638, 636, 640, 639, 641, 643, 641, 643, 642];
-        const initialTemp = [24.6, 24.6, 24.7, 24.7, 24.8, 24.8, 24.7, 24.8, 24.8, 24.8];
-        const initialPh = [6.08, 6.09, 6.09, 6.10, 6.11, 6.10, 6.10, 6.11, 6.10, 6.10];
-
-        const now = Date.now();
-        for (let i = 9; i >= 0; i--) {
-            const t = new Date(now - i * 5000);
-            initialLabels.push(t.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        function addLog(msg, type = 'info') {
+            const list = $('eventLogList');
+            const time = new Date().toLocaleTimeString([], { hour12: false });
+            const e = document.createElement('div');
+            e.className = `log-${type} log-line`;
+            e.textContent = `[${time}] ${msg}`;
+            list.prepend(e);
+            while (list.children.length > 25) list.removeChild(list.lastChild);
         }
-
-        Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
-
-        const telemetryChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: initialLabels,
-                datasets: [
-                    {
-                        label: 'Compensated TDS (ppm)',
-                        data: initialTds,
-                        borderColor: '#26734d',
-                        backgroundColor: 'rgba(38, 115, 77, 0.10)',
-                        borderWidth: 2.5,
-                        pointRadius: 3,
-                        pointBackgroundColor: '#26734d',
-                        tension: 0.35,
-                        fill: true,
-                        yAxisID: 'yTds'
-                    },
-                    {
-                        label: 'Water Temp (°C)',
-                        data: initialTemp,
-                        borderColor: '#db8b3e',
-                        backgroundColor: 'transparent',
-                        borderWidth: 2,
-                        pointRadius: 2.5,
-                        pointBackgroundColor: '#db8b3e',
-                        tension: 0.35,
-                        yAxisID: 'yEnv'
-                    },
-                    {
-                        label: 'pH Level',
-                        data: initialPh,
-                        borderColor: '#3e7aa0',
-                        backgroundColor: 'transparent',
-                        borderWidth: 2,
-                        borderDash: [4, 4],
-                        pointRadius: 2.5,
-                        pointBackgroundColor: '#3e7aa0',
-                        tension: 0.35,
-                        yAxisID: 'yEnv'
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                    mode: 'index',
-                    intersect: false,
-                },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#16382b',
-                        titleColor: '#ffffff',
-                        bodyColor: '#cfe8d8',
-                        borderColor: 'rgba(255, 255, 255, 0.15)',
-                        borderWidth: 1,
-                        padding: 10,
-                        titleFont: { family: 'JetBrains Mono' },
-                        bodyFont: { family: 'JetBrains Mono' }
-                    }
-                },
-                scales: {
-                    x: {
-                        grid: { color: 'rgba(22, 56, 43, 0.07)' },
-                        ticks: { color: '#5b7267', font: { family: 'JetBrains Mono', size: 10 } }
-                    },
-                    yTds: {
-                        type: 'linear',
-                        position: 'left',
-                        min: 540,
-                        max: 720,
-                        grid: { color: 'rgba(22, 56, 43, 0.07)' },
-                        ticks: { color: '#26734d', font: { family: 'JetBrains Mono', size: 11 } },
-                        title: { display: true, text: 'TDS (ppm)', color: '#26734d', font: { size: 11, family: 'Inter', weight: '600' } }
-                    },
-                    yEnv: {
-                        type: 'linear',
-                        position: 'right',
-                        min: 4,
-                        max: 32,
-                        grid: { drawOnChartArea: false },
-                        ticks: { color: '#5b7267', font: { family: 'JetBrains Mono', size: 11 } },
-                        title: { display: true, text: 'Temp (°C) / pH', color: '#5b7267', font: { size: 11, family: 'Inter', weight: '600' } }
-                    }
-                }
-            }
-        });
-
-        // ==========================================
-        // 3. UI RENDERING & PAYLOAD FORMATTING
-        // ==========================================
-        function updateUI() {
-            // 1. TDS Card
-            const tdsEl = document.getElementById('tdsValue');
-            const tdsBadge = document.getElementById('tdsBadge');
-            tdsEl.textContent = Math.round(state.tds);
-
-            if (state.tds < TDS_THRESHOLD) {
-                tdsBadge.className = "badge warn";
-                tdsBadge.innerHTML = `<span class="dot animate-ping"></span> Below 600 ppm Threshold`;
-            } else if (state.tds >= 605 && state.tds <= 695) {
-                tdsBadge.className = "badge ok";
-                tdsBadge.innerHTML = `<span class="dot"></span> Optimal (Target 650)`;
-            } else {
-                tdsBadge.className = "badge info";
-                tdsBadge.innerHTML = `<span class="dot"></span> Stabilizing`;
-            }
-
-            // 2. pH Card
-            document.getElementById('phValue').textContent = state.ph.toFixed(2);
-            const phPercent = Math.min(100, Math.max(0, ((state.ph - 4.0) / 4.0) * 100));
-            document.getElementById('phMarker').style.left = `${phPercent}%`;
-
-            // 3. Temperature & Compensation Factor: T_comp = 1 + 0.02 * (T - 25)
-            document.getElementById('tempValue').textContent = state.temp.toFixed(1);
-            const tComp = 1 + 0.02 * (state.temp - 25.0);
-            document.getElementById('tCompValue').textContent = tComp.toFixed(4);
-
-            // 4. Reservoir Water Level Card & Banner
-            const waterCard = document.getElementById('waterCard');
-            const waterStatusText = document.getElementById('waterStatusText');
-            const waterSubBadge = document.getElementById('waterSubBadge');
-            const waterIconBox = document.getElementById('waterIconBox');
-            const waterLatency = document.getElementById('waterLatency');
-            const failsafeBanner = document.getElementById('failsafeBanner');
-            const failsafeBtn = document.getElementById('failsafeBtn');
-            const failsafeBtnText = document.getElementById('failsafeBtnText');
-
-            if (state.float_ok === 1) {
-                waterCard.className = "panel kpi kpi-reservoir";
-                waterStatusText.textContent = "NORMAL";
-                waterStatusText.className = "reading status-text t-ok";
-                waterSubBadge.className = "badge ok";
-                waterSubBadge.innerHTML = `<span class="dot"></span> Float Switch Closed (HIGH)`;
-                waterIconBox.className = "icon-chip ok";
-                waterLatency.textContent = "Armed";
-                waterLatency.className = "t-ok fw-bold";
-                failsafeBanner.classList.add('hidden');
-                failsafeBtn.className = "btn btn-danger";
-                failsafeBtnText.textContent = "Trigger Low-Water Failsafe";
-            } else {
-                waterCard.className = "panel kpi kpi-trip";
-                waterStatusText.textContent = "LOW-WATER ISR";
-                waterStatusText.className = "reading status-text t-danger";
-                waterSubBadge.className = "badge danger";
-                waterSubBadge.innerHTML = `<span class="dot animate-ping"></span> Interrupt Cut (<80ms)`;
-                waterIconBox.className = "icon-chip danger";
-                waterLatency.textContent = "TRIPPED (42ms)";
-                waterLatency.className = "t-danger fw-bold";
-                failsafeBanner.classList.remove('hidden');
-                failsafeBtn.className = "btn btn-primary";
-                failsafeBtnText.textContent = "Reset Low-Water Failsafe";
-            }
-
-            // 5. Actuators Panel
-            const circBadge = document.getElementById('circStateBadge');
-            const circSpin = document.getElementById('circSpinIcon');
-            const circIconBg = document.getElementById('circIconBg');
-
-            if (state.pump_circ === 1) {
-                circBadge.textContent = "ON";
-                circBadge.className = "state ok";
-                circSpin.classList.add('animate-spin');
-                circIconBg.className = "icon-chip ok";
-            } else {
-                circBadge.textContent = "OFF (CUT)";
-                circBadge.className = "state danger";
-                circSpin.classList.remove('animate-spin');
-                circIconBg.className = "icon-chip danger";
-            }
-
-            const doseBadge = document.getElementById('doseStateBadge');
-            const doseIconBg = document.getElementById('doseIconBg');
-            if (state.pump_dose === 1) {
-                doseBadge.textContent = "DOSING (2s ~4mL)";
-                doseBadge.className = "state warn animate-pulse";
-                doseIconBg.className = "icon-chip warn";
-            } else {
-                doseBadge.textContent = "IDLE";
-                doseBadge.className = "state neutral";
-                doseIconBg.className = "icon-chip info";
-            }
-
-            // 6. Hysteresis Lockout Bar
-            const lockoutText = document.getElementById('lockoutTimerText');
-            const lockoutBar = document.getElementById('lockoutProgressBar');
-            if (state.lockout_sec > 0) {
-                lockoutText.textContent = `LOCKED (${state.lockout_sec}s / 300s)`;
-                lockoutText.className = "lockout-text t-warn";
-                const pct = (state.lockout_sec / MAX_LOCKOUT_SEC) * 100;
-                lockoutBar.style.width = `${pct}%`;
-            } else {
-                lockoutText.textContent = `READY (0s / 300s)`;
-                lockoutText.className = "lockout-text t-ok";
-                lockoutBar.style.width = `0%`;
-            }
-
-            // 7. Failsafe Status Badge in Actuator Panel
-            const fsStatusBadge = document.getElementById('failsafeStatusBadge');
-            const fsIconBg = document.getElementById('failsafeIconBg');
-            if (state.float_ok === 1) {
-                fsStatusBadge.textContent = "PROTECTED";
-                fsStatusBadge.className = "state ok";
-                fsIconBg.className = "icon-chip ok";
-            } else {
-                fsStatusBadge.textContent = "TRIPPED (OFFLINE)";
-                fsStatusBadge.className = "state danger";
-                fsIconBg.className = "icon-chip danger";
-            }
-
-            // 8. Update JSON MQTT Inspector
-            renderJsonPayload();
-        }
-
-        function renderJsonPayload() {
-            const payload = {
-                tds: Math.round(state.tds),
-                ph: Number(state.ph.toFixed(2)),
-                temp: Number(state.temp.toFixed(1)),
-                pump_circ: state.pump_circ,
-                pump_dose: state.pump_dose,
-                float_ok: state.float_ok,
-                lockout_sec: state.lockout_sec
-            };
-            const jsonStr = JSON.stringify(payload, null, 2);
-            document.getElementById('jsonPayloadOutput').textContent = jsonStr;
-            document.getElementById('jsonByteSize').textContent = `${new Blob([JSON.stringify(payload)]).size} bytes`;
-        }
-
-        // ==========================================
-        // 4. CONTROL LOGIC & INTERACTIVE ACTIONS
-        // ==========================================
-        function addLog(message, type = 'info') {
-            const logList = document.getElementById('eventLogList');
-            const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            const colors = {
-                info: 'log-info',
-                warn: 'log-warn',
-                danger: 'log-danger',
-                mqtt: 'log-mqtt'
-            };
-            const entry = document.createElement('div');
-            entry.className = `${colors[type] || colors.info} log-line`;
-            entry.textContent = `[${time}] ${message}`;
-            logList.prepend(entry);
-
-            // Keep max 25 log lines
-            while (logList.children.length > 25) {
-                logList.removeChild(logList.lastChild);
-            }
-        }
-
+        function clearLogs() { $('eventLogList').innerHTML = ''; addLog('Log cleared.'); }
         function showToast(title, msg, isDanger = false) {
-            const banner = document.getElementById('toastBanner');
-            const iconBox = document.getElementById('toastIcon');
-            document.getElementById('toastTitle').textContent = title;
-            document.getElementById('toastMsg').textContent = msg;
-
-            iconBox.className = isDanger ? 'toast-icon danger' : 'toast-icon ok';
-            banner.classList.remove('translate-y-24', 'opacity-0');
-            
+            $('toastTitle').textContent = title; $('toastMsg').textContent = msg;
+            $('toastIcon').className = isDanger ? 'toast-icon danger' : 'toast-icon ok';
+            const b = $('toastBanner'); b.classList.remove('translate-y-24', 'opacity-0');
             clearTimeout(window.toastTimeout);
-            window.toastTimeout = setTimeout(() => {
-                banner.classList.add('translate-y-24', 'opacity-0');
-            }, 3500);
+            window.toastTimeout = setTimeout(() => b.classList.add('translate-y-24', 'opacity-0'), 3500);
         }
-
-        // Dosing Pulse & 300s Hysteresis Lockout
-        function triggerDosingPulse(isManual = false) {
-            if (state.float_ok === 0) {
-                showToast('Safety Interlock Active', 'Cannot dose while Low-Water Failsafe is active!', true);
-                addLog('BLOCKED: Dosing inhibited due to low reservoir level.', 'danger');
-                return;
-            }
-            if (state.pump_dose === 1) return;
-
-            if (state.lockout_sec > 0 && !isManual) {
-                return; // Respect hysteresis lockout during automated cycles
-            }
-
-            // Activate 2s Dosing Pulse (~4 mL nutrient)
-            state.pump_dose = 1;
-            state.lockout_sec = MAX_LOCKOUT_SEC; // Start 300s hysteresis lockout
-            state.pendingNutrientBoost += 58;    // ~4mL in 5L reservoir raises TDS by ~55-60 ppm
-            
-            const triggerSource = isManual ? 'MANUAL OVERRIDE' : 'AUTO CLOSED-LOOP (<600 ppm)';
-            addLog(`${triggerSource}: Dosing pump ON for 2.0s (~4 mL). Lockout set to 300s.`, 'warn');
-            showToast('2s Dosing Pulse Active', 'Injecting ~4 mL nutrient. 300s hysteresis lockout started.');
-            updateUI();
-
-            // Turn off dosing pump after exactly 2 seconds
-            setTimeout(() => {
-                state.pump_dose = 0;
-                addLog('Dosing pump OFF (2.0s pulse complete). Mixing in NFT channel...', 'info');
-                updateUI();
-            }, 2000);
-        }
-
-        // Simulate Nutrient Depletion (Drop TDS < 600 ppm for live demo)
-        function simulateNutrientDepletion() {
-            state.tds = 582;
-            state.pendingNutrientBoost = 0;
-            addLog('DEMO: Simulated plant nutrient uptake -> TDS dropped to 582 ppm.', 'warn');
-            updateUI();
-
-            if (state.lockout_sec === 0 && state.float_ok === 1) {
-                setTimeout(() => triggerDosingPulse(false), 800);
-            } else if (state.lockout_sec > 0) {
-                showToast('TDS Below 600 ppm', `Auto-dosing held by hysteresis lockout (${state.lockout_sec}s remaining).`);
-            }
-        }
-
-        // Toggle Low-Water Dry-Run Failsafe Test
-        function toggleFailsafeTest() {
-            if (state.float_ok === 1) {
-                // Trigger Interrupt
-                state.float_ok = 0;
-                state.pump_circ = 0;
-                state.pump_dose = 0;
-                addLog('CRITICAL ISR (GPIO 18): Float switch LOW! Relays cut in 42ms (<80ms).', 'danger');
-                showToast('Dry-Run Failsafe Triggered', 'All 12V pumps disconnected locally in 42ms.', true);
-            } else {
-                // Restore Normal Level
-                state.float_ok = 1;
-                state.pump_circ = 1;
-                addLog('RECOVERY: Reservoir water restored. Circulation pump resumed.', 'info');
-                showToast('Reservoir Restored', 'Float switch closed. Normal NFT circulation resumed.');
-            }
-            updateUI();
-        }
-
-        // Toggle 5-Second Live Telemetry Simulation
-        function toggleSimulation() {
-            state.isSimulating = !state.isSimulating;
-            const btn = document.getElementById('simToggleBtn');
-            const icon = document.getElementById('simIcon');
-            const text = document.getElementById('simText');
-
-            if (state.isSimulating) {
-                btn.className = "btn btn-primary";
-                icon.setAttribute('data-lucide', 'pause');
-                text.textContent = "Live Telemetry: ON";
-                addLog('MQTT Telemetry stream resumed (5s interval).', 'mqtt');
-            } else {
-                btn.className = "btn btn-secondary";
-                icon.setAttribute('data-lucide', 'play');
-                text.textContent = "Live Telemetry: PAUSED";
-                addLog('MQTT Telemetry stream paused.', 'warn');
-            }
-            lucide.createIcons();
-        }
-
-        // Copy JSON Payload using execCommand fallback
         function copyJsonPayload() {
-            const text = document.getElementById('jsonPayloadOutput').textContent;
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            document.body.appendChild(textarea);
-            textarea.select();
+            const ta = document.createElement('textarea'); ta.value = $('jsonPayloadOutput').textContent;
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); showToast('Copied', 'JSON payload copied.'); } catch (e) { showToast('Copy failed', '', true); }
+            document.body.removeChild(ta);
+        }
+        function setLink(kind, title, sub) {
+            $('linkTitle').textContent = title; $('linkSub').textContent = sub;
+            const c = { ok: '#6fd29a', warn: '#f0b35c', danger: '#ff9f98' }[kind];
+            $('linkPulse').style.color = c; $('linkDot').style.background = c;
+        }
+
+        // ---------- pump control ----------
+        function toggle(p) { send((S.pump === p || S.next === p) ? 'off' : p); }
+        function send(cmd) {
+            if (LOCAL) {
+                fetch('/api/pump?set=' + cmd, { cache: 'no-store' }).then(r => r.json()).then(apply).catch(() => { S.online = false; render(); });
+            } else if (client && client.connected) {
+                client.publish(CFG.topic + '/cmd', cmd);
+            } else { showToast('Not connected', 'Cannot reach the broker.', true); return; }
+            addLog('Command sent: ' + cmd, 'mqtt');
+        }
+
+        // ---------- data in ----------
+        function apply(d) {
+            const prev = { pump: S.pump, next: S.next, f: S.float_ok };
+            Object.assign(S, { tds: d.tds, temp: d.temp, float_ok: d.float_ok, pump: d.pump, next: d.next, raw: d });
+            if (LOCAL) S.online = true;
+            if (prev.pump !== S.pump) addLog(S.pump === 'none' ? 'All pumps OFF' : label(S.pump) + ' ON', 'warn');
+            else if (prev.next !== S.next && S.next !== 'none') addLog('Waiting 3 s, then starting ' + label(S.next).toLowerCase(), 'info');
+            if (prev.f !== S.float_ok) {
+                addLog(S.float_ok ? 'Reservoir level OK' : 'LOW WATER: pumps cut', S.float_ok ? 'info' : 'danger');
+                if (!S.float_ok) showToast('Low water', 'Both pumps were switched off.', true);
+            }
+            const t = new Date().toLocaleTimeString([], { hour12: false });
+            $('lastPacketTime').textContent = t;
+            if (Date.now() - lastHist >= 4500) {
+                lastHist = Date.now();
+                hist.t.push(t); hist.tds.push(S.tds); hist.temp.push(S.temp);
+                if (hist.t.length > 30) for (const k in hist) hist[k].shift();
+            }
+            render();
+        }
+
+        function render() {
+            const tb = $('tdsBadge');
+            $('tdsValue').textContent = S.tds == null ? '--' : Math.round(S.tds);
+            if (S.tds == null) { tb.className = 'badge neutral'; tb.innerHTML = '<span class="dot"></span> No data'; }
+            else if (S.tds < 600) { tb.className = 'badge warn'; tb.innerHTML = '<span class="dot"></span> Low (target 650)'; }
+            else if (S.tds > 700) { tb.className = 'badge info'; tb.innerHTML = '<span class="dot"></span> High (target 650)'; }
+            else { tb.className = 'badge ok'; tb.innerHTML = '<span class="dot"></span> In range (target 650)'; }
+            $('tempValue').textContent = S.temp == null ? '--' : S.temp.toFixed(1);
+            $('tCompValue').textContent = S.temp == null ? '--' : (1 + 0.02 * (S.temp - 25)).toFixed(4);
+
+            const ok = S.float_ok === 1;
+            $('waterCard').className = 'panel kpi ' + (ok ? 'kpi-reservoir' : 'kpi-trip');
+            $('waterStatusText').textContent = ok ? 'NORMAL' : 'LOW WATER';
+            $('waterStatusText').className = 'reading status-text ' + (ok ? 't-ok' : 't-danger');
+            $('waterSubBadge').className = 'badge ' + (ok ? 'ok' : 'danger');
+            $('waterSubBadge').innerHTML = '<span class="dot"></span> ' + (ok ? 'Level OK' : 'Float switch tripped');
+            $('waterIconBox').className = 'icon-chip ' + (ok ? 'ok' : 'danger');
+            $('waterLatency').textContent = ok ? 'Armed' : 'PUMPS CUT';
+            $('waterLatency').className = (ok ? 't-ok' : 't-danger') + ' fw-bold';
+            $('failsafeBanner').classList.toggle('hidden', ok);
+            $('failsafeStatusBadge').textContent = ok ? 'PROTECTED' : 'TRIPPED';
+            $('failsafeStatusBadge').className = 'state ' + (ok ? 'ok' : 'danger');
+            $('failsafeIconBg').className = 'icon-chip ' + (ok ? 'ok' : 'danger');
+
+            for (const p of ['circ', 'dose']) {
+                const run = S.pump === p, wait = S.next === p, busy = run || wait;
+                $(p + 'StateBadge').textContent = run ? 'ON' : wait ? 'SWITCHING...' : 'OFF';
+                $(p + 'StateBadge').className = 'state ' + (run ? 'ok' : wait ? 'warn' : 'neutral');
+                $(p + 'IconBg').className = 'icon-chip ' + (run ? 'ok' : wait ? 'warn' : 'neutral');
+                const b = $(p + 'Btn');
+                b.textContent = busy ? 'Stop' : 'Start';
+                b.className = 'btn ' + (busy ? 'btn-danger' : 'btn-primary');
+                b.disabled = !S.online || (!ok && !busy);
+            }
+            $('jsonPayloadOutput').textContent = S.raw ? JSON.stringify(S.raw, null, 2) : 'waiting for ESP32...';
+            $('jsonByteSize').textContent = S.raw ? JSON.stringify(S.raw).length + ' bytes' : '-';
+            drawChart();
+        }
+
+        // ---------- tiny canvas chart (no libraries, works offline) ----------
+        function drawChart() {
+            const c = $('telemetryChart'), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+            if (!w) return;
+            c.width = w * dpr; c.height = h * dpr;
+            const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const L = 46, R = 40, T = 12, B = 24, n = hist.t.length;
+            g.font = '11px monospace';
+            if (n < 2) { g.fillStyle = '#5b7267'; g.fillText('Waiting for data...', L, h / 2); return; }
+            const X = i => L + (w - L - R) * i / (n - 1);
+            for (let k = 0; k < 4; k++) {
+                const y = T + (h - T - B) * k / 3;
+                g.strokeStyle = 'rgba(22,56,43,.08)'; g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+            }
+            [['tds', '#26734d', L - 8, 'right', 20], ['temp', '#db8b3e', w - R + 8, 'left', 1.5]].forEach(([key, col, tx, al, pad]) => {
+                const d = hist[key], lo = Math.min(...d) - pad, hi = Math.max(...d) + pad;
+                const Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo));
+                g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+                d.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke();
+                g.fillStyle = col; g.textAlign = al;
+                for (let k = 0; k < 4; k++) g.fillText((hi - (hi - lo) * k / 3).toFixed(key === 'tds' ? 0 : 1), tx, T + (h - T - B) * k / 3 + 4);
+            });
+            g.fillStyle = '#5b7267'; g.textAlign = 'center';
+            [0, n - 1].forEach(i => g.fillText(hist.t[i], Math.min(Math.max(X(i), L + 24), w - R - 24), h - 6));
+        }
+        window.addEventListener('resize', drawChart);
+
+        // ---------- transports ----------
+        async function poll() {
             try {
-                document.execCommand('copy');
-                showToast('Copied to Clipboard', 'Live MQTT JSON payload copied.');
-            } catch (err) {
-                showToast('Copy Failed', 'Unable to copy JSON payload.', true);
-            }
-            document.body.removeChild(textarea);
+                const r = await fetch('/api/status', { cache: 'no-store' });
+                apply(await r.json());
+                setLink('ok', 'Local mode', 'ESP32 hotspot \u2022 ' + location.host);
+            } catch (e) { S.online = false; setLink('danger', 'ESP32 unreachable', location.host); render(); }
         }
-
-        function clearLogs() {
-            document.getElementById('eventLogList').innerHTML = '';
-            addLog('Log buffer cleared.', 'info');
-        }
-
-        // ==========================================
-        // 5. TIMERS: 1-SECOND LOCKOUT TICK & 5-SECOND MQTT PUBLISH
-        // ==========================================
-        
-        // 1-second local ESP32 edge clock for hysteresis countdown & smooth mixing
-        setInterval(() => {
-            if (state.lockout_sec > 0) {
-                state.lockout_sec -= 1;
-                if (state.lockout_sec === 0) {
-                    addLog('Hysteresis lockout complete (300s). TDS re-evaluation enabled.', 'info');
+        function startCloud() {
+            if (!window.mqtt) { setLink('danger', 'MQTT library not loaded', 'check your internet'); return; }
+            setLink('warn', 'Connecting to cloud...', 'HiveMQ public broker');
+            client = mqtt.connect(CFG.broker, { clientId: 'f2f-web-' + Math.random().toString(16).slice(2, 8), reconnectPeriod: 3000 });
+            client.on('connect', () => { setLink('warn', 'Cloud connected', 'waiting for ESP32...'); client.subscribe([CFG.topic + '/telemetry', CFG.topic + '/online']); });
+            client.on('close', () => { S.online = false; setLink('danger', 'Cloud disconnected', 'retrying...'); render(); });
+            client.on('message', (t, m) => {
+                const v = m.toString();
+                if (t.endsWith('/online')) {
+                    S.online = v === '1';
+                    setLink(S.online ? 'ok' : 'warn', S.online ? 'ESP32 online (cloud)' : 'ESP32 offline', 'HiveMQ \u2022 ' + CFG.topic);
+                    render(); return;
                 }
-                updateUI();
+                try { apply(JSON.parse(v)); } catch (e) {}
+            });
+        }
+
+        (async () => {
+            if (!LOCAL) {
+                const f = document.createElement('link'); f.rel = 'stylesheet';
+                f.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap';
+                document.head.appendChild(f);
+                await Promise.all([
+                    loadScript('https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js'),
+                    loadScript('https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js')
+                ]);
             }
-
-            // Gradually mix injected nutrient into reservoir over ~15 seconds
-            if (state.pendingNutrientBoost > 0 && state.pump_circ === 1) {
-                const step = Math.min(state.pendingNutrientBoost, 4.2);
-                state.tds += step;
-                state.pendingNutrientBoost -= step;
-                updateUI();
-            }
-        }, 1000);
-
-        // 5-second MQTT Telemetry Publish & Chart Update Loop
-        setInterval(() => {
-            if (!state.isSimulating) return;
-
-            // Gentle realistic sensor drift
-            const tdsDrift = (Math.random() - 0.52) * 5; // Slight downward plant uptake bias
-            state.tds = Math.max(520, Math.min(720, state.tds + tdsDrift));
-
-            const tempDrift = (Math.random() - 0.5) * 0.2;
-            state.temp = Math.max(21.0, Math.min(29.0, state.temp + tempDrift));
-
-            const phDrift = (Math.random() - 0.5) * 0.04;
-            state.ph = Math.max(5.2, Math.min(6.8, state.ph + phDrift));
-
-            // Check Closed-Loop Dosing Condition (< 600 ppm, no lockout, float OK)
-            if (state.tds < TDS_THRESHOLD && state.lockout_sec === 0 && state.float_ok === 1 && state.pump_dose === 0) {
-                triggerDosingPulse(false);
-            }
-
-            // Push new point to Chart.js (rolling 15-point window)
-            const timeLabel = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            telemetryChart.data.labels.push(timeLabel);
-            telemetryChart.data.datasets[0].data.push(Math.round(state.tds));
-            telemetryChart.data.datasets[1].data.push(Number(state.temp.toFixed(1)));
-            telemetryChart.data.datasets[2].data.push(Number(state.ph.toFixed(2)));
-
-            if (telemetryChart.data.labels.length > 15) {
-                telemetryChart.data.labels.shift();
-                telemetryChart.data.datasets.forEach(ds => ds.data.shift());
-            }
-            telemetryChart.update('none');
-
-            document.getElementById('lastPacketTime').textContent = timeLabel;
-            addLog(`MQTT PUB -> tds:${Math.round(state.tds)}ppm, ph:${state.ph.toFixed(2)}, temp:${state.temp.toFixed(1)}°C`, 'mqtt');
-            updateUI();
-        }, 5000);
-
-        // Initial Boot
-        addLog('ESP32-WROOM-32 Edge Node initialized. Connected to local MQTT broker.', 'info');
-        updateUI();
+            icons();
+            $('topicLabel').textContent = LOCAL ? '/api/status (HTTP polling)' : CFG.topic + '/telemetry';
+            render();
+            if (LOCAL) { setLink('warn', 'Local mode', 'connecting to ESP32...'); poll(); setInterval(poll, 2000); }
+            else startCloud();
+        })();
     </script>
 </body>
 </html>
